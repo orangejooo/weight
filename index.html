@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="공복몸무게">
+<meta name="theme-color" content="#faf8f5">
+<title>🌿 공복 몸무게</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Noto Sans KR', sans-serif; background: #faf8f5; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+input, button, select, textarea { font-family: inherit; }
+@keyframes slideIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+.slide-in { animation: slideIn 0.2s ease; }
+@keyframes toastIn { from { opacity:0; transform:translateX(-50%) translateY(10px); } to { opacity:1; transform:translateX(-50%) translateY(0); } }
+.toast { position:fixed; bottom:30px; left:50%; transform:translateX(-50%); background:#2d2520; color:white; padding:11px 22px; border-radius:22px; font-size:0.82rem; z-index:9999; animation:toastIn 0.2s ease; white-space:nowrap; box-shadow:0 4px 16px rgba(0,0,0,0.18); }
+::-webkit-scrollbar { height:4px; width:4px; }
+::-webkit-scrollbar-thumb { background:#ede8e3; border-radius:2px; }
+.tab-btn { padding:8px 16px; border-radius:22px; font-size:0.8rem; cursor:pointer; font-family:inherit; border:1.5px solid #ede8e3; transition:all 0.2s; background:#fff; color:#9b8e88; }
+.tab-btn.active { background:#c9855e; color:white; border-color:#c9855e; }
+.day-cell { background:#fff; border-radius:10px; padding:7px 4px; text-align:center; border:1px solid #ede8e3; cursor:pointer; position:relative; transition:transform 0.12s; }
+.day-cell:active { transform:scale(0.95); }
+.day-cell.period { background:#fce8eb; border-color:#f0c0c8; }
+.card { background:#fff; border-radius:16px; border:1px solid #ede8e3; }
+button:active { opacity:0.8; }
+.modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.35); z-index:100; display:flex; align-items:flex-end; justify-content:center; }
+.modal-sheet { background:#fff; border-radius:24px 24px 0 0; width:100%; max-width:480px; padding:24px 20px 40px; animation:sheetUp 0.25s ease; }
+@keyframes sheetUp { from { transform:translateY(100%); } to { transform:translateY(0); } }
+input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useCallback, useRef } = React;
+
+const A = '#c9855e', P = '#e07b8a', PB = '#fce8eb', G = '#6aab7a';
+const S = { bg:'#faf8f5', card:'#fff', text:'#2d2520', muted:'#9b8e88', border:'#ede8e3' };
+const LS_W = 'wt26_weights', LS_WO = 'wt26_workouts';
+
+const SEED = [
+  {d:'1/3',w:63.3},{d:'1/4',w:63.3},{d:'1/26',w:63.7},{d:'1/27',w:63.3},{d:'1/28',w:63.4},{d:'1/29',w:62.9},{d:'1/30',w:63.0},{d:'1/31',w:63.0},
+  {d:'2/1',w:63.3},{d:'2/2',w:63.4},{d:'2/3',w:63.5},{d:'2/4',w:63.4},{d:'2/5',w:63.2},{d:'2/6',w:63.4},{d:'2/7',w:63.3},{d:'2/9',w:64.0},{d:'2/10',w:63.7},{d:'2/11',w:62.6},{d:'2/12',w:62.2},{d:'2/13',w:62.5},{d:'2/14',w:62.4},{d:'2/15',w:62.9},{d:'2/16',w:62.8},
+  {d:'2/17',w:62.7,p:1},{d:'2/18',w:62.8,p:1},{d:'2/19',w:63.5,p:1},{d:'2/20',w:63.4,p:1},{d:'2/21',w:62.8,p:1},{d:'2/22',w:62.2,p:1},
+  {d:'2/23',w:62.2},{d:'2/24',w:62.2},{d:'2/25',w:61.8},{d:'2/26',w:62.1},{d:'2/27',w:63.2},{d:'2/28',w:62.3},
+  {d:'3/1',w:61.7},{d:'3/2',w:61.7},{d:'3/3',w:62.2},{d:'3/4',w:62.0},{d:'3/5',w:62.1},{d:'3/6',w:62.5},{d:'3/7',w:62.0},{d:'3/8',w:62.0},{d:'3/9',w:61.9},{d:'3/10',w:61.6},{d:'3/11',w:61.6},{d:'3/12',w:61.3},{d:'3/13',w:61.2},{d:'3/14',w:61.2},{d:'3/15',w:62.0},
+  {d:'3/16',w:62.0,p:1},{d:'3/17',w:61.5,p:1},{d:'3/18',w:62.0,p:1},{d:'3/19',w:62.0,p:1},{d:'3/20',w:61.5,p:1},
+  {d:'3/21',w:61.1},{d:'3/22',w:61.0},{d:'3/23',w:61.7},{d:'3/24',w:61.6},{d:'3/25',w:61.5},{d:'3/26',w:61.7},{d:'3/27',w:61.1},{d:'3/28',w:60.9},{d:'3/29',w:61.6},{d:'3/30',w:61.6},{d:'3/31',w:61.2},
+  {d:'4/1',w:61.1},{d:'4/2',w:60.0},{d:'4/3',w:59.9},{d:'4/4',w:60.0},{d:'4/5',w:60.7},{d:'4/6',w:61.0},{d:'4/7',w:60.5},{d:'4/8',w:60.9},{d:'4/9',w:60.9},{d:'4/10',w:60.9},
+  {d:'4/11',w:60.2,p:1,n:'제주여행'},{d:'4/12',p:1},{d:'4/13',p:1},{d:'4/14',p:1},
+  {d:'4/15',w:61.5},{d:'4/16',w:60.9},{d:'4/17',w:60.9},{d:'4/18',w:60.7},{d:'4/19',w:61.5},{d:'4/20',w:60.8},{d:'4/21',w:60.8},{d:'4/22',w:60.6},{d:'4/23',w:60.3},{d:'4/24',w:60.9},{d:'4/26',w:60.4},{d:'4/27',w:60.3},{d:'4/28',w:60.5},{d:'4/29',w:60.5},{d:'4/30',w:59.9},
+  {d:'5/1',w:60.2},{d:'5/2',w:61.2},{d:'5/3',w:60.5},{d:'5/4',w:60.9},
+  {d:'5/5',w:59.8,p:1},{d:'5/6',w:60.3,p:1},{d:'5/7',w:60.7,p:1},{d:'5/8',w:59.9,p:1},{d:'5/9',w:60.2,p:1},{d:'5/10',p:1},
+  {d:'5/11',w:60.2},{d:'5/12',w:60.1},{d:'5/13',w:59.6},{d:'5/14',w:59.6},{d:'5/15',w:59.6},{d:'5/16',w:59.4},{d:'5/17',w:59.5},{d:'5/18',w:60.0},{d:'5/19',w:60.0},{d:'5/20',w:60.1},{d:'5/21',w:59.6},{d:'5/22',w:59.4},{d:'5/23',w:59.9},{d:'5/24',w:59.6},{d:'5/25',w:59.4},{d:'5/26',w:59.4},{d:'5/27',w:58.9},{d:'5/28',w:58.7,n:'PT 끝'},{d:'5/29',w:58.8},{d:'5/30',w:59.2},
+  {d:'5/31',w:59.7,p:1},{d:'6/1',w:60.2,p:1},{d:'6/2',w:59.4,p:1},
+];
+
+const SEED_WO = [
+  {date:'5/5',type:'하체 전면',ex:[{n:'스미스머신 스쿼트',s:'25/25/30/35 kg'},{n:'레그 익스텐션',s:'50/50/50/57 kg'},{n:'레그 프레스',s:'15/10/10/10'},{n:'행잉 레그레이즈',s:'—'}]},
+  {date:'5/9',type:'등',ex:[{n:'암 풀다운',s:'10/10/15/15'},{n:'데드리프트',s:'25/25/25/30 kg'},{n:'바벨로우',s:'10/15/15/15'},{n:'머신로우',s:'10/10/10/10'}]},
+  {date:'5/10',type:'하체 후면',ex:[{n:'레그컬',s:'15/15/15/20'},{n:'스티프데드리프트',s:'10/10/10/15'},{n:'힙쓰러스트 머신',s:'20/20/20/20'},{n:'워킹 런지',s:'—'}]},
+  {date:'5/12',type:'어깨&팔',ex:[{n:'덤벨 프레스',s:'4/6/6/8 kg'},{n:'숄더프레스 머신',s:'10/10/10/15'},{n:'머신 사이드레이즈',s:'5/5/5/10'}]},
+  {date:'5/20',type:'가슴&팔',ex:[{n:'푸쉬업',s:'6/6/5/5'},{n:'벤치프레스',s:'20/20/20/20 kg'},{n:'체스트프레스 머신',s:'10/10/10/15'},{n:'푸쉬다운',s:'10/10/15/15'}]},
+  {date:'5/23',type:'등',ex:[{n:'렛풀다운',s:'15/15/15/20'},{n:'턱걸이 머신',s:'55/55/55/50 kg'},{n:'스탠딩 케이블로우',s:'10/10/15/15'},{n:'케이블컬(이두)',s:'10/10/10/10'}]},
+  {date:'5/25',type:'하체 전면',ex:[{n:'힙머신',s:'20/25/32/32'},{n:'백스쿼트(6Lv)',s:'0/10/10/15 kg'},{n:'불가리안 스플릿스쿼트',s:'0/0/2'},{n:'레그 익스텐션',s:'10/15/15/20'}]},
+  {date:'5/26',type:'어깨&팔',ex:[{n:'숄더프레스 머신',s:'10/10/10/15'},{n:'덤벨 프레스',s:'4/6/6/8 kg'},{n:'머신 사이드레이즈',s:'5/5/5/10'}]},
+  {date:'6/1',type:'등',note:'생리 2일차 / 속 더부룩함',ex:[{n:'렛풀다운',s:'10/15/15/20'},{n:'턱걸이 머신',s:'55/55/50/50 kg'},{n:'암 풀다운',s:'15/10/12/15'},{n:'백익스텐션',s:'—'}]},
+];
+
+const MONTHS = [
+  {k:'1',label:'1월',color:'#a8c4d4',goal:62,gl:'~62kg'},
+  {k:'2',label:'2월',color:'#b8d4c4',goal:61,gl:'~61kg'},
+  {k:'3',label:'3월',color:'#d4c4a8',goal:60,gl:'~60kg / 체지방 30%'},
+  {k:'4',label:'4월',color:'#c4a8b8',goal:59,gl:'~59kg / 체지방 29%'},
+  {k:'5',label:'5월',color:'#a8b8d4',goal:57,gl:'~57kg / 체지방 27%'},
+  {k:'6',label:'6월',color:'#c9855e',goal:55,gl:'~55kg / 체지방 25%'},
+  {k:'7',label:'7월',color:'#8db8a8',goal:53,gl:'미설정'},
+  {k:'8',label:'8월',color:'#b8a8d4',goal:53,gl:'미설정'},
+  {k:'9',label:'9월',color:'#a8d4b8',goal:53,gl:'미설정'},
+  {k:'10',label:'10월',color:'#d4a8a8',goal:53,gl:'미설정'},
+  {k:'11',label:'11월',color:'#a8aed4',goal:53,gl:'미설정'},
+  {k:'12',label:'12월',color:'#d4caa8',goal:53,gl:'미설정'},
+];
+
+const WO_TYPES = ['하체 전면','하체 후면','등','어깨&팔','가슴&팔','전신','유산소','기타'];
+const WO_ICON = {'하체 전면':'🦵','하체 후면':'🍑','등':'💪','어깨&팔':'🙆‍♀️','가슴&팔':'🫶','전신':'🏃‍♀️','유산소':'🚴‍♀️','기타':'🏋️'};
+
+function srt(arr) {
+  return [...arr].sort((a,b)=>{
+    const [am,ad]=(a.d||'').split('/').map(Number);
+    const [bm,bd]=(b.d||'').split('/').map(Number);
+    return am!==bm?am-bm:ad-bd;
+  });
+}
+
+function srtWo(arr) {
+  return [...arr].sort((a,b)=>{
+    const [am,ad]=(a.date||'').split('/').map(Number);
+    const [bm,bd]=(b.date||'').split('/').map(Number);
+    return am!==bm?am-bm:ad-bd;
+  });
+}
+
+function load(key, fallback) {
+  try { const v=localStorage.getItem(key); return v?JSON.parse(v):fallback; } catch { return fallback; }
+}
+function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} }
+
+// ── CHART ──────────────────────────────────────────────
+function Chart({ data }) {
+  const pts = srt(data).filter(x=>x.w!=null);
+  if (pts.length < 2) return <div style={{color:S.muted,textAlign:'center',padding:20,fontSize:'0.8rem'}}>데이터 없음</div>;
+  const ws = pts.map(d=>d.w);
+  const mn=Math.min(...ws)-0.5, mx=Math.max(...ws)+0.5;
+  const W=Math.max(560,pts.length*9), H=150;
+  const pl=30,pr=8,pt=8,pb=26;
+  const xs=i=>pl+(i/(pts.length-1))*(W-pl-pr);
+  const ys=v=>pt+(1-(v-mn)/(mx-mn))*(H-pt-pb);
+  const gv=[]; for(let v=Math.ceil(mn);v<=Math.floor(mx);v++) gv.push(v);
+  const rects=[]; let inP=false,ps=0;
+  pts.forEach((d,i)=>{
+    if(d.p&&!inP){inP=true;ps=xs(i);}
+    if(!d.p&&inP){rects.push(<rect key={i} x={ps} y={pt} width={xs(i)-ps} height={H-pt-pb} fill="#fce8eb" opacity="0.6"/>);inP=false;}
+  });
+  if(inP) rects.push(<rect key="e" x={ps} y={pt} width={xs(pts.length-1)-ps} height={H-pt-pb} fill="#fce8eb" opacity="0.6"/>);
+  const ms={};
+  pts.forEach((d,i)=>{const m=d.d.split('/')[0];if(!ms[m])ms[m]=i;});
+  return (
+    <div style={{overflowX:'auto',overflowY:'hidden',height:H,WebkitOverflowScrolling:'touch'}}>
+      <svg width={W} height={H}>
+        {rects}
+        {gv.map(v=><g key={v}><line x1={pl} x2={W-pr} y1={ys(v)} y2={ys(v)} stroke="#ede8e3" strokeWidth="1"/><text x="1" y={ys(v)+3} fontSize="8" fill="#9b8e88">{v}</text></g>)}
+        <polyline points={pts.map((d,i)=>`${xs(i)},${ys(d.w)}`).join(' ')} fill="none" stroke={A} strokeWidth="2" strokeLinejoin="round"/>
+        {pts.map((d,i)=><circle key={i} cx={xs(i)} cy={ys(d.w)} r="2.5" fill={d.p?P:A}><title>{d.d}: {d.w}kg</title></circle>)}
+        {Object.entries(ms).map(([m,i])=><text key={m} x={xs(i)} y={H-5} fontSize="8" fill="#9b8e88">{m}월</text>)}
+      </svg>
+    </div>
+  );
+}
+
+// ── ADD WEIGHT MODAL ───────────────────────────────────
+function AddModal({ onClose, onSave }) {
+  const t = new Date();
+  const [date, setDate] = useState(`${t.getMonth()+1}/${t.getDate()}`);
+  const [w, setW] = useState('');
+  const [p, setP] = useState(false);
+  const [note, setNote] = useState('');
+  const ref = useRef();
+  useEffect(()=>{ setTimeout(()=>ref.current?.focus(),100); },[]);
+  const go = () => {
+    const wv=parseFloat(w);
+    if(!date||isNaN(wv)||wv<30||wv>200) return;
+    onSave({d:date, w:wv, p:p||undefined, n:note||undefined});
+    onClose();
+  };
+  return (
+    <div className="modal-overlay" onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="modal-sheet">
+        <div style={{width:36,height:4,background:'#ddd',borderRadius:2,margin:'0 auto 20px'}}/>
+        <div style={{fontSize:'1rem',fontWeight:600,marginBottom:18,color:S.text}}>📝 몸무게 기록</div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
+          <div>
+            <div style={{fontSize:'0.7rem',color:S.muted,marginBottom:5}}>날짜</div>
+            <input value={date} onChange={e=>setDate(e.target.value)}
+              style={{width:'100%',padding:'10px 12px',borderRadius:12,border:`1.5px solid ${S.border}`,fontSize:'0.9rem',outline:'none',background:S.bg}}
+              placeholder="6/3"/>
+          </div>
+          <div>
+            <div style={{fontSize:'0.7rem',color:S.muted,marginBottom:5}}>몸무게 (kg)</div>
+            <input ref={ref} type="number" step="0.1" value={w} onChange={e=>setW(e.target.value)}
+              onKeyDown={e=>e.key==='Enter'&&go()}
+              style={{width:'100%',padding:'10px 12px',borderRadius:12,border:`1.5px solid ${A}`,fontSize:'0.9rem',outline:'none',background:S.bg}}
+              placeholder="59.5" inputMode="decimal"/>
+          </div>
+        </div>
+        <div style={{marginBottom:12}}>
+          <div style={{fontSize:'0.7rem',color:S.muted,marginBottom:5}}>메모</div>
+          <input value={note} onChange={e=>setNote(e.target.value)}
+            style={{width:'100%',padding:'10px 12px',borderRadius:12,border:`1.5px solid ${S.border}`,fontSize:'0.85rem',outline:'none',background:S.bg}}
+            placeholder="컨디션, 특이사항..."/>
+        </div>
+        <label style={{display:'flex',alignItems:'center',gap:10,marginBottom:20,cursor:'pointer'}}>
+          <input type="checkbox" checked={p} onChange={e=>setP(e.target.checked)} style={{accentColor:P,width:16,height:16}}/>
+          <span style={{fontSize:'0.85rem',color:P}}>🌸 생리 기간</span>
+        </label>
+        <button onClick={go} style={{width:'100%',padding:14,borderRadius:14,border:'none',background:A,color:'white',fontSize:'0.95rem',fontWeight:600,cursor:'pointer'}}>
+          저장하기
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── ADD WORKOUT MODAL ──────────────────────────────────
+function WorkoutModal({ onClose, onSave }) {
+  const t = new Date();
+  const [date, setDate] = useState(`${t.getMonth()+1}/${t.getDate()}`);
+  const [type, setType] = useState('');
+  const [note, setNote] = useState('');
+  const [ex, setEx] = useState([{n:'',s:''}]);
+  const addEx=()=>setEx(p=>[...p,{n:'',s:''}]);
+  const upEx=(i,f,v)=>setEx(p=>p.map((e,idx)=>idx===i?{...e,[f]:v}:e));
+  const rmEx=i=>setEx(p=>p.filter((_,idx)=>idx!==i));
+  const go=()=>{
+    if(!date||!type) return;
+    onSave({date, type, note:note||undefined, ex:ex.filter(e=>e.n.trim())});
+    onClose();
+  };
+  return (
+    <div className="modal-overlay" onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="modal-sheet" style={{maxHeight:'85vh',overflowY:'auto'}}>
+        <div style={{width:36,height:4,background:'#ddd',borderRadius:2,margin:'0 auto 20px'}}/>
+        <div style={{fontSize:'1rem',fontWeight:600,marginBottom:18}}>🏋️ 운동 기록</div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
+          <div>
+            <div style={{fontSize:'0.7rem',color:S.muted,marginBottom:5}}>날짜</div>
+            <input value={date} onChange={e=>setDate(e.target.value)}
+              style={{width:'100%',padding:'10px 12px',borderRadius:12,border:`1.5px solid ${S.border}`,fontSize:'0.9rem',outline:'none',background:S.bg}} placeholder="6/3"/>
+          </div>
+          <div>
+            <div style={{fontSize:'0.7rem',color:S.muted,marginBottom:5}}>종류</div>
+            <select value={type} onChange={e=>setType(e.target.value)}
+              style={{width:'100%',padding:'10px 12px',borderRadius:12,border:`1.5px solid ${S.border}`,fontSize:'0.85rem',background:S.bg,outline:'none'}}>
+              <option value="">선택</option>
+              {WO_TYPES.map(t=><option key={t}>{t}</option>)}
+            </select>
+          </div>
+        </div>
+        <div style={{marginBottom:12}}>
+          <div style={{fontSize:'0.7rem',color:S.muted,marginBottom:5}}>컨디션 메모</div>
+          <input value={note} onChange={e=>setNote(e.target.value)}
+            style={{width:'100%',padding:'10px 12px',borderRadius:12,border:`1.5px solid ${S.border}`,fontSize:'0.85rem',outline:'none',background:S.bg}}
+            placeholder="생리 2일차, 피로함..."/>
+        </div>
+        <div style={{fontSize:'0.72rem',color:S.muted,marginBottom:8,fontWeight:500}}>운동 목록</div>
+        {ex.map((e,i)=>(
+          <div key={i} style={{display:'grid',gridTemplateColumns:'1fr 1fr 32px',gap:6,marginBottom:6}}>
+            <input value={e.n} onChange={ev=>upEx(i,'n',ev.target.value)}
+              style={{padding:'8px 10px',borderRadius:10,border:`1px solid ${S.border}`,fontSize:'0.8rem',background:S.bg,outline:'none'}} placeholder="운동명"/>
+            <input value={e.s} onChange={ev=>upEx(i,'s',ev.target.value)}
+              style={{padding:'8px 10px',borderRadius:10,border:`1px solid ${S.border}`,fontSize:'0.8rem',background:S.bg,outline:'none'}} placeholder="10/10/15"/>
+            <button onClick={()=>rmEx(i)} style={{borderRadius:10,border:`1px solid ${S.border}`,background:'transparent',color:S.muted,cursor:'pointer',fontSize:'0.8rem'}}>✕</button>
+          </div>
+        ))}
+        <button onClick={addEx} style={{padding:'7px 14px',borderRadius:10,border:`1px dashed ${S.border}`,background:'transparent',color:S.muted,fontSize:'0.75rem',cursor:'pointer',marginBottom:16}}>+ 운동 추가</button>
+        <button onClick={go} style={{width:'100%',padding:14,borderRadius:14,border:'none',background:A,color:'white',fontSize:'0.95rem',fontWeight:600,cursor:'pointer'}}>저장하기</button>
+      </div>
+    </div>
+  );
+}
+
+// ── INSTALL GUIDE MODAL ────────────────────────────────
+function InstallModal({ onClose }) {
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isAndroid = /android/i.test(navigator.userAgent);
+  return (
+    <div className="modal-overlay" onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="modal-sheet">
+        <div style={{width:36,height:4,background:'#ddd',borderRadius:2,margin:'0 auto 20px'}}/>
+        <div style={{fontSize:'1rem',fontWeight:600,marginBottom:16}}>📱 홈화면에 추가하기</div>
+        {isIOS && (
+          <div>
+            <div style={{background:'#f5f0eb',borderRadius:12,padding:'14px 16px',marginBottom:10,fontSize:'0.85rem',lineHeight:1.7}}>
+              <div style={{marginBottom:8,fontWeight:500}}>iPhone / iPad (Safari)</div>
+              <div>1. 화면 하단 <strong>공유 버튼 (□↑)</strong> 탭</div>
+              <div>2. <strong>"홈 화면에 추가"</strong> 선택</div>
+              <div>3. <strong>"추가"</strong> 탭 → 완료!</div>
+            </div>
+            <div style={{fontSize:'0.72rem',color:S.muted}}>⚠️ Safari에서만 가능해요 (크롬 X)</div>
+          </div>
+        )}
+        {isAndroid && (
+          <div>
+            <div style={{background:'#f5f0eb',borderRadius:12,padding:'14px 16px',marginBottom:10,fontSize:'0.85rem',lineHeight:1.7}}>
+              <div style={{marginBottom:8,fontWeight:500}}>Android (Chrome)</div>
+              <div>1. 우측 상단 <strong>⋮ 메뉴</strong> 탭</div>
+              <div>2. <strong>"홈 화면에 추가"</strong> 또는 <strong>"앱 설치"</strong></div>
+              <div>3. <strong>"추가"</strong> → 완료!</div>
+            </div>
+          </div>
+        )}
+        {!isIOS && !isAndroid && (
+          <div style={{background:'#f5f0eb',borderRadius:12,padding:'14px 16px',fontSize:'0.85rem',lineHeight:1.7}}>
+            <div style={{marginBottom:8,fontWeight:500}}>📱 스마트폰에서 열어주세요</div>
+            <div>이 페이지 링크를 카카오톡이나 메시지로 보낸 다음, 폰 브라우저(Safari/Chrome)에서 열면 홈화면에 추가할 수 있어요.</div>
+          </div>
+        )}
+        <button onClick={onClose} style={{width:'100%',marginTop:16,padding:13,borderRadius:14,border:`1.5px solid ${S.border}`,background:'transparent',color:S.muted,fontSize:'0.9rem',cursor:'pointer'}}>닫기</button>
+      </div>
+    </div>
+  );
+}
+
+// ── EXCEL EXPORT ───────────────────────────────────────
+function exportExcel(weights, workouts) {
+  const wb = XLSX.utils.book_new();
+  // Sheet 1: 몸무게
+  const wRows = [['날짜','몸무게(kg)','생리','메모']];
+  srt(weights).forEach(d=>wRows.push([d.d, d.w??'', d.p?'✓':'', d.n||'']));
+  const ws1 = XLSX.utils.aoa_to_sheet(wRows);
+  ws1['!cols'] = [{wch:8},{wch:12},{wch:6},{wch:20}];
+  XLSX.utils.book_append_sheet(wb, ws1, '몸무게');
+  // Sheet 2: 운동
+  const woRows = [['날짜','종류','컨디션','운동명','세트']];
+  srtWo(workouts).forEach(w=>{
+    if(!w.ex||!w.ex.length){ woRows.push([w.date,w.type,w.note||'','','']); return; }
+    w.ex.forEach((e,i)=>woRows.push([i===0?w.date:'', i===0?w.type:'', i===0?(w.note||''):'', e.n, e.s]));
+  });
+  const ws2 = XLSX.utils.aoa_to_sheet(woRows);
+  ws2['!cols'] = [{wch:8},{wch:12},{wch:16},{wch:18},{wch:16}];
+  XLSX.utils.book_append_sheet(wb, ws2, '운동');
+  XLSX.writeFile(wb, `공복몸무게_${new Date().toLocaleDateString('ko-KR').replace(/\./g,'').replace(/ /g,'')}.xlsx`);
+}
+
+// ── APP ────────────────────────────────────────────────
+function App() {
+  const [tab, setTab] = useState('today');
+  const [weights, setWeights] = useState([]);
+  const [workouts, setWorkouts] = useState([]);
+  const [modal, setModal] = useState(null); // 'weight'|'workout'|'install'
+  const [toast, setToast] = useState(null);
+  const [openWo, setOpenWo] = useState(null);
+
+  useEffect(()=>{ setWeights(load(LS_W,SEED)); setWorkouts(load(LS_WO,SEED_WO)); },[]);
+
+  const showToast = msg => { setToast(msg); setTimeout(()=>setToast(null),2200); };
+
+  const addWeight = w => {
+    setWeights(prev=>{
+      const next = prev.find(d=>d.d===w.d) ? prev.map(d=>d.d===w.d?{...d,...w}:d) : srt([...prev,w]);
+      save(LS_W,next); return next;
+    });
+    showToast(`${w.d} ${w.w}kg 저장 ✓`);
+  };
+
+  const delWeight = d => {
+    setWeights(prev=>{ const next=prev.filter(x=>x.d!==d); save(LS_W,next); return next; });
+    showToast('삭제됨');
+  };
+
+  const addWorkout = w => {
+    setWorkouts(prev=>{ const next=srtWo([...prev,w]); save(LS_WO,next); return next; });
+    showToast('운동 저장 ✓');
+  };
+
+  const delWorkout = i => {
+    setWorkouts(prev=>{ const next=prev.filter((_,idx)=>idx!==i); save(LS_WO,next); return next; });
+    showToast('삭제됨');
+  };
+
+  const sorted = srt(weights);
+  const withW = sorted.filter(d=>d.w!=null);
+  const maxE = withW.length ? withW.reduce((a,b)=>a.w>b.w?a:b) : null;
+  const minE = withW.length ? withW.reduce((a,b)=>a.w<b.w?a:b) : null;
+  const diff = withW.length>=2 ? (withW[withW.length-1].w-withW[0].w).toFixed(1) : null;
+
+  const byMonth = {};
+  sorted.forEach(d=>{ const m=d.d.split('/')[0]; if(!byMonth[m]) byMonth[m]=[]; byMonth[m].push(d); });
+
+  // 오늘 탭 - 최근 7일
+  const recent = withW.slice(-7).reverse();
+  const todayStr = `${new Date().getMonth()+1}/${new Date().getDate()}`;
+  const todayEntry = weights.find(d=>d.d===todayStr);
+
+  return (
+    <div style={{maxWidth:480,margin:'0 auto',padding:'0 0 80px',minHeight:'100vh',background:S.bg}}>
+
+      {/* HEADER */}
+      <div style={{padding:'20px 18px 0',background:S.bg}}>
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:4}}>
+          <div style={{fontFamily:"'Gowun Dodum',serif",fontSize:'1.4rem',color:A}}>🌿 공복 몸무게</div>
+          <div style={{display:'flex',gap:8}}>
+            <button onClick={()=>setModal('install')}
+              style={{padding:'6px 10px',borderRadius:10,border:`1px solid ${S.border}`,background:S.card,fontSize:'0.72rem',color:S.muted,cursor:'pointer'}}>
+              📱 홈추가
+            </button>
+            <button onClick={()=>exportExcel(weights,workouts)}
+              style={{padding:'6px 10px',borderRadius:10,border:`1px solid ${S.border}`,background:S.card,fontSize:'0.72rem',color:S.muted,cursor:'pointer'}}>
+              📊 엑셀
+            </button>
+          </div>
+        </div>
+        <div style={{fontSize:'0.72rem',color:S.muted,marginBottom:16}}>2026년 기록 · 매일 아침</div>
+
+        {/* TABS */}
+        <div style={{display:'flex',gap:8,marginBottom:0,overflowX:'auto',paddingBottom:2}}>
+          {[['today','오늘'],['overview','전체'],['monthly','월별'],['workout','운동']].map(([id,lb])=>(
+            <button key={id} className={`tab-btn${tab===id?' active':''}`} onClick={()=>setTab(id)}>{lb}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* DIVIDER */}
+      <div style={{height:1,background:S.border,margin:'12px 0 16px'}}/>
+
+      <div style={{padding:'0 16px'}}>
+
+        {/* ── 오늘 탭 ── */}
+        {tab==='today' && (
+          <div>
+            {/* 오늘 기록 카드 */}
+            <div className="card" style={{padding:'20px',marginBottom:14,textAlign:'center'}}>
+              {todayEntry?.w
+                ? <>
+                    <div style={{fontSize:'0.72rem',color:S.muted,marginBottom:4}}>오늘 ({todayStr}) 공복 몸무게</div>
+                    <div style={{fontSize:'2.8rem',fontWeight:700,color:A,lineHeight:1}}>{todayEntry.w}</div>
+                    <div style={{fontSize:'1rem',color:S.muted}}>kg</div>
+                    {todayEntry.n && <div style={{fontSize:'0.75rem',color:S.muted,marginTop:8}}>{todayEntry.n}</div>}
+                    {todayEntry.p && <div style={{fontSize:'0.75rem',color:P,marginTop:4}}>🌸 생리 기간</div>}
+                  </>
+                : <div>
+                    <div style={{fontSize:'0.85rem',color:S.muted,marginBottom:12}}>오늘 ({todayStr}) 기록이 없어요</div>
+                    <button onClick={()=>setModal('weight')}
+                      style={{padding:'10px 24px',borderRadius:12,border:'none',background:A,color:'white',fontSize:'0.88rem',fontWeight:600,cursor:'pointer'}}>
+                      지금 기록하기
+                    </button>
+                  </div>
+              }
+            </div>
+
+            {/* 빠른 기록 버튼 */}
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:20}}>
+              <button onClick={()=>setModal('weight')}
+                style={{padding:'14px',borderRadius:14,border:`2px dashed ${A}`,background:'transparent',color:A,fontSize:'0.88rem',cursor:'pointer',fontWeight:500}}>
+                + 몸무게 기록
+              </button>
+              <button onClick={()=>setModal('workout')}
+                style={{padding:'14px',borderRadius:14,border:`2px dashed ${S.border}`,background:'transparent',color:S.muted,fontSize:'0.88rem',cursor:'pointer',fontWeight:500}}>
+                + 운동 기록
+              </button>
+            </div>
+
+            {/* 최근 7일 */}
+            <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:S.muted,marginBottom:10,fontWeight:500}}>최근 7일</div>
+            {recent.length===0 && <div style={{color:S.muted,fontSize:'0.82rem',textAlign:'center',padding:20}}>기록이 없어요</div>}
+            {recent.map((d,i)=>{
+              const prev = recent[i+1];
+              let arrow='', ac=S.muted;
+              if(d.w&&prev?.w){ if(d.w>prev.w){arrow='▲';ac=P;} else if(d.w<prev.w){arrow='▼';ac=G;} else{arrow='—';} }
+              return (
+                <div key={d.d} className="card" style={{padding:'12px 16px',marginBottom:8,display:'flex',alignItems:'center',justifyContent:'space-between',background:d.p?PB:S.card,border:`1px solid ${d.p?'#f0c0c8':S.border}`}}>
+                  <div style={{display:'flex',alignItems:'center',gap:10}}>
+                    <div style={{fontSize:'0.78rem',color:S.muted,minWidth:36}}>{d.d}</div>
+                    {d.p && <span style={{fontSize:'0.68rem',color:P}}>🌸</span>}
+                    {d.n && <span style={{fontSize:'0.68rem',color:S.muted}}>{d.n}</span>}
+                  </div>
+                  <div style={{display:'flex',alignItems:'center',gap:8}}>
+                    <span style={{fontSize:'0.72rem',color:ac}}>{arrow}</span>
+                    <span style={{fontSize:'1rem',fontWeight:600,color:d.p?P:S.text}}>{d.w??'—'}kg</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ── 전체 탭 ── */}
+        {tab==='overview' && (
+          <div>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:8,marginBottom:16}}>
+              {[
+                {v:maxE?.w, l:`최고 (${maxE?.d})`},
+                {v:minE?.w, l:`최저 (${minE?.d})`},
+                {v:diff!==null?(parseFloat(diff)<0?diff:`+${diff}`):'—', l:'총 변화 kg', c:diff!==null&&parseFloat(diff)<0?G:P},
+              ].map((c,i)=>(
+                <div key={i} className="card" style={{padding:'12px 8px',textAlign:'center'}}>
+                  <div style={{fontSize:'1.2rem',fontWeight:700,color:c.c||A}}>{c.v??'—'}</div>
+                  <div style={{fontSize:'0.6rem',color:S.muted,marginTop:2}}>{c.l}</div>
+                </div>
+              ))}
+            </div>
+            <div className="card" style={{padding:'16px 12px',marginBottom:16}}>
+              <div style={{fontSize:'0.72rem',color:S.muted,marginBottom:10,letterSpacing:'0.06em',textTransform:'uppercase'}}>📈 전체 추이</div>
+              <div style={{display:'flex',gap:12,marginBottom:8}}>
+                {[['생리기간',P],['몸무게',A]].map(([l,c])=>(
+                  <div key={l} style={{display:'flex',alignItems:'center',gap:4,fontSize:'0.65rem',color:S.muted}}>
+                    <div style={{width:7,height:7,borderRadius:'50%',background:c}}/>{l}
+                  </div>
+                ))}
+              </div>
+              <Chart data={weights}/>
+            </div>
+            <div style={{fontSize:'0.72rem',textTransform:'uppercase',letterSpacing:'0.08em',color:S.muted,marginBottom:10,fontWeight:500}}>월별 목표</div>
+            {MONTHS.map(m=>{
+              const days=byMonth[m.k]||[];
+              const last=[...days].reverse().find(d=>d.w)?.w;
+              const ok=last!==undefined&&last<=m.goal;
+              return (
+                <div key={m.k} className="card" style={{padding:'12px 14px',marginBottom:8,display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+                  <div style={{display:'flex',alignItems:'center',gap:10}}>
+                    <div style={{width:9,height:9,borderRadius:'50%',background:m.color}}/>
+                    <div>
+                      <div style={{fontSize:'0.85rem',fontWeight:500}}>{m.label}</div>
+                      <div style={{fontSize:'0.65rem',color:S.muted}}>{m.gl}</div>
+                    </div>
+                  </div>
+                  <div style={{textAlign:'right'}}>
+                    {last!==undefined
+                      ? <><div style={{fontSize:'0.85rem',fontWeight:600}}>{last}kg</div>
+                          <span style={{fontSize:'0.62rem',borderRadius:8,padding:'1px 7px',background:ok?'#e8f5e9':'#fce4ec',color:ok?'#4caf50':'#e57373'}}>{ok?'✓ 달성':'미달성'}</span></>
+                      : <div style={{fontSize:'0.75rem',color:S.muted}}>기록 없음</div>
+                    }
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ── 월별 탭 ── */}
+        {tab==='monthly' && (
+          <div>
+            <button onClick={()=>setModal('weight')}
+              style={{width:'100%',padding:'12px',borderRadius:14,border:`2px dashed ${A}`,background:'transparent',color:A,fontSize:'0.85rem',cursor:'pointer',fontWeight:500,marginBottom:18}}>
+              + 오늘 몸무게 기록하기
+            </button>
+            {MONTHS.map(m=>{
+              const days=byMonth[m.k]||[];
+              if(!days.length) return null;
+              const ws=days.filter(d=>d.w).map(d=>d.w);
+              const avg=ws.length?(ws.reduce((a,b)=>a+b,0)/ws.length).toFixed(1):'—';
+              return (
+                <div key={m.k} style={{marginBottom:22}}>
+                  <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:8}}>
+                    <div style={{display:'flex',alignItems:'center',gap:8}}>
+                      <div style={{width:9,height:9,borderRadius:'50%',background:m.color}}/>
+                      <span style={{fontFamily:"'Gowun Dodum',serif",fontSize:'0.95rem'}}>{m.label}</span>
+                      <span style={{fontSize:'0.68rem',color:S.muted}}>평균 {avg}kg</span>
+                    </div>
+                    <span style={{fontSize:'0.65rem',color:S.muted,background:S.bg,border:`1px solid ${S.border}`,borderRadius:8,padding:'2px 8px'}}>{m.gl}</span>
+                  </div>
+                  <div style={{display:'grid',gridTemplateColumns:'repeat(7,1fr)',gap:4}}>
+                    {days.map((day,idx)=>{
+                      const prev=days.slice(0,idx).reverse().find(d=>d.w);
+                      let arrow='',ac=S.muted;
+                      if(day.w&&prev?.w){ if(day.w>prev.w){arrow='▲';ac=P;} else if(day.w<prev.w){arrow='▼';ac=G;} else{arrow='—';} }
+                      return (
+                        <div key={day.d} className={`day-cell${day.p?' period':''}`}
+                          onClick={()=>{ if(window.confirm(`${day.d} 기록을 삭제할까요?`)) delWeight(day.d); }}>
+                          {day.p&&<div style={{position:'absolute',top:2,right:3,width:5,height:5,background:P,borderRadius:'50%'}}/>}
+                          <div style={{fontSize:'0.56rem',color:S.muted}}>{day.d}</div>
+                          <div style={{fontSize:'0.7rem',fontWeight:500,color:day.p?P:S.text}}>{day.w??'?'}</div>
+                          {arrow&&<div style={{fontSize:'0.56rem',color:ac}}>{arrow}</div>}
+                          {day.n&&<div style={{fontSize:'0.5rem',color:S.muted,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{day.n}</div>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+            <div style={{fontSize:'0.68rem',color:S.muted,textAlign:'center',marginTop:4}}>💡 셀을 누르면 삭제</div>
+          </div>
+        )}
+
+        {/* ── 운동 탭 ── */}
+        {tab==='workout' && (
+          <div>
+            <button onClick={()=>setModal('workout')}
+              style={{width:'100%',padding:'12px',borderRadius:14,border:`2px dashed ${A}`,background:'transparent',color:A,fontSize:'0.85rem',cursor:'pointer',fontWeight:500,marginBottom:18}}>
+              + 운동 기록 추가
+            </button>
+            {[...workouts].reverse().map((w,ri)=>{
+              const idx=workouts.length-1-ri;
+              const isOpen=openWo===idx;
+              return (
+                <div key={idx} className="card" style={{marginBottom:10,overflow:'hidden'}}>
+                  <div style={{display:'flex',alignItems:'center',gap:10,padding:'12px 14px',cursor:'pointer'}} onClick={()=>setOpenWo(isOpen?null:idx)}>
+                    <div style={{background:A,color:'white',borderRadius:8,padding:'3px 9px',fontSize:'0.72rem',fontWeight:500,flexShrink:0}}>{w.date}</div>
+                    <div style={{fontSize:'0.82rem',fontWeight:500,flex:1}}>{WO_ICON[w.type]||'🏋️'} {w.type}</div>
+                    {w.note&&<span style={{fontSize:'0.62rem',color:S.muted,maxWidth:80,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{w.note}</span>}
+                    <button onClick={e=>{e.stopPropagation();if(window.confirm('삭제할까요?'))delWorkout(idx);}}
+                      style={{background:'none',border:'none',color:S.muted,cursor:'pointer',fontSize:'0.75rem',padding:'2px 4px'}}>✕</button>
+                    <span style={{color:S.muted,fontSize:'0.72rem',transition:'transform 0.2s',display:'inline-block',transform:isOpen?'rotate(180deg)':'none'}}>▼</span>
+                  </div>
+                  {isOpen&&(
+                    <div style={{padding:'0 14px 12px',borderTop:`1px solid ${S.border}`}}>
+                      {w.note&&<div style={{fontSize:'0.72rem',color:S.muted,padding:'8px 0 4px'}}>{w.note}</div>}
+                      {(w.ex||[]).map((e,i)=>(
+                        <div key={i} style={{display:'flex',gap:8,padding:'5px 0',borderBottom:i<(w.ex.length-1)?`1px solid ${S.border}`:'none',fontSize:'0.78rem'}}>
+                          <div style={{minWidth:110,fontWeight:500}}>{e.n}</div>
+                          <div style={{color:S.muted}}>{e.s}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {workouts.length===0&&<div style={{textAlign:'center',color:S.muted,padding:30,fontSize:'0.82rem'}}>기록이 없어요</div>}
+          </div>
+        )}
+      </div>
+
+      {/* MODALS */}
+      {modal==='weight' && <AddModal onClose={()=>setModal(null)} onSave={addWeight}/>}
+      {modal==='workout' && <WorkoutModal onClose={()=>setModal(null)} onSave={addWorkout}/>}
+      {modal==='install' && <InstallModal onClose={()=>setModal(null)}/>}
+
+      {/* TOAST */}
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
